@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vistara XR</title>
+<meta name="claude:search" content="Vistara XR is a browser tool to view shop stock shelves, house, apartment and land designs, and compass-based locations in 3D, VR and AR at true or scaled size. Users enter measurements, facing direction (N, NE, E, SE, S, SW, W, NW) and bearings. Similar to a simple AutoCAD-style planner with a built-in guide.">
+<style>
+:root{--bg:#f4f1ea;--panel:#fffdf8;--ink:#1d1b16;--mut:#6b665a;--acc:#b4531c;--line:#d9d2c3}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14130f;--panel:#1e1c17;--ink:#f1ede2;--mut:#a39d8d;--acc:#f08a4b;--line:#38342b}}
+:root[data-theme="dark"]{--bg:#14130f;--panel:#1e1c17;--ink:#f1ede2;--mut:#a39d8d;--acc:#f08a4b;--line:#38342b}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;gap:6px;align-items:center;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:16px;margin:0 8px 0 0;color:var(--acc)}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}button.on,button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:disabled{opacity:.45;cursor:not-allowed}
+main{flex:1;display:flex;min-height:0;position:relative}
+#c{flex:1;min-width:0;touch-action:none;display:block}
+aside{width:290px;max-width:46vw;overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:10px}
+aside label{display:block;margin:8px 0 2px;color:var(--mut);font-size:12px}
+aside input,aside select,aside textarea{width:100%}
+#info{margin-top:10px;padding:8px;border:1px dashed var(--line);border-radius:8px;white-space:pre-line;font-size:13px}
+#plan{width:100%;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#msg{position:absolute;left:8px;bottom:8px;background:var(--panel);border:1px solid var(--line);padding:4px 8px;border-radius:8px;font-size:12px;color:var(--mut)}
+#intro{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px;z-index:9}
+#intro .card{background:var(--panel);max-width:640px;max-height:92vh;overflow:auto;border-radius:14px;padding:18px 20px;border:1px solid var(--line)}
+#intro h2{margin:0 0 6px;color:var(--acc)}#intro h3{margin:14px 0 4px;font-size:14px}#intro p,#intro li{margin:3px 0;color:var(--ink)}
+.hide{display:none!important}
+@media(max-width:640px){main{flex-direction:column}aside{width:100%;max-width:none;max-height:42%;border-left:0;border-top:1px solid var(--line)}}
+</style></head><body>
+<header><h1>Vistara XR</h1>
+<button id="m-store" class="on">Store stock</button><button id="m-build">Build &amp; land</button><button id="m-loc">Locate</button>
+<span style="flex:1"></span>
+<button id="guide">Guide</button><button id="vr" disabled>Enter VR</button><button id="ar" disabled>Enter AR</button></header>
+<main><canvas id="c"></canvas><div id="msg"></div>
+<aside><div id="panel"></div><div id="info"></div><canvas id="plan" width="300" height="300" class="hide"></canvas></aside></main>
+
+<div id="intro"><div class="card">
+<h2>Welcome to Vistara XR</h2>
+<p>Vistara XR shows your stock, buildings and locations in 3D at true size. Look at it on screen, put on a VR headset, or place it in your room with AR on a phone.</p>
+<h3>What it does</h3>
+<ul><li><b>Store stock:</b> type your products and quantities. Shelves fill with boxes, and low stock (under 5) turns red. The camera sits at one corner of the shop for a full overview.</li>
+<li><b>Build &amp; land:</b> choose house, apartment or plain land. Enter plot length and width, floors, height and setback in metres. You get a 3D model, a CAD-style 2D plan with dimension lines, and areas.</li>
+<li><b>Direction:</b> pick which way the front faces: North, North-East, East, South-East, South, South-West, West or North-West. Everything rotates to match.</li>
+<li><b>Locate:</b> enter latitude, longitude, a bearing in degrees and a distance. You get the destination coordinates and a compass view of the direction.</li></ul>
+<h3>How to use it</h3>
+<ol><li>Pick a mode at the top, then fill in the panel on the right. The view updates as you type.</li>
+<li>Drag to rotate, scroll or pinch to zoom. “Corner view” resets the camera.</li>
+<li>VR / AR: open this page over HTTPS. VR needs a headset browser. AR needs a phone with Chrome on Android (ARCore). Choose a scale (1:1 up to 1:100) before pressing the button. In AR, walk around the model.</li>
+<li>If a button is greyed out, this device or browser doesn’t support that mode. The normal 3D view still works.</li></ol>
+<p style="color:var(--mut);font-size:12px">Plans are for visualisation. Check final drawings with a licensed engineer or architect.</p>
+<p><button class="pri" id="start">Start</button></p></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),DIRS=['North','North-East','East','South-East','South','South-West','West','North-West'],BR=[0,45,90,135,180,225,270,315];
+const S={mode:'store',sc:1,
+ store:{w:10,d:8,items:"Rice 25kg, 14\nCooking oil 5L, 8\nSugar 1kg, 3\nTea 500g, 20\nSoap, 11\nDal 1kg, 6"},
+ build:{type:'house',L:20,W:15,fl:2,fh:3,sb:3,face:180},
+ loc:{lat:17.385,lon:78.4867,brg:45,dist:500}};
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,alpha:true});R.xr.enabled=true;R.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(55,1,.05,2000),world=new THREE.Group(),dyn=new THREE.Group();
+scene.add(world);world.add(dyn);
+scene.add(new THREE.HemisphereLight(0xffffff,0x777766,.9));const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(8,15,6);scene.add(dl);
+const dark=()=>matchMedia('(prefers-color-scheme:dark)').matches;
+function bg(){scene.background=new THREE.Color(dark()?0x14130f:0xf4f1ea)}bg();
+const O={th:Math.PI/4,ph:1,d:14,t:new THREE.Vector3(0,1,0)};
+function ocam(){if(R.xr.isPresenting)return;cam.position.set(O.t.x+O.d*Math.sin(O.ph)*Math.sin(O.th),O.t.y+O.d*Math.cos(O.ph),O.t.z+O.d*Math.sin(O.ph)*Math.cos(O.th));cam.lookAt(O.t)}
+const cv=$('c'),pts=new Map();let pd=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY])});
+cv.addEventListener('pointerup',e=>{pts.delete(e.pointerId);pd=0});
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const p=pts.get(e.pointerId);
+ if(pts.size==1){O.th-=(e.clientX-p[0])*.008;O.ph=Math.max(.1,Math.min(1.5,O.ph-(e.clientY-p[1])*.006))}
+ pts.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pts.size==2){const a=[...pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pd)O.d=Math.max(2,Math.min(300,O.d*pd/d));pd=d}});
+cv.addEventListener('wheel',e=>{e.preventDefault();O.d=Math.max(2,Math.min(300,O.d*(1+e.deltaY*.001)))},{passive:false});
+function size(){const w=cv.clientWidth,h=cv.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',size);
+R.setAnimationLoop(()=>{ocam();R.render(scene,cam)});
+
+const M=(c,o=1)=>new THREE.MeshStandardMaterial({color:c,transparent:o<1,opacity:o,roughness:.8});
+function box(w,h,d,m,x,y,z,p){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);(p||dyn).add(b);return b}
+function line(a,b,c=0xb4531c){const g=new THREE.BufferGeometry().setFromPoints(a.map(v=>new THREE.Vector3(...v)));const l=new THREE.Line(g,new THREE.LineBasicMaterial({color:c}));(b||dyn).add(l);return l}
+function lab(t,s=1,col='#fff'){const c=document.createElement('canvas');c.width=512;c.height=96;const x=c.getContext('2d');x.font='bold 42px sans-serif';x.textAlign='center';x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,0,512,96);x.fillStyle=col;x.fillText(t,256,64,500);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));sp.scale.set(2*s,.375*s,1);sp.renderOrder=5;dyn.add(sp);return sp}
+function compass(x,z,r){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.translate(128,128);g.strokeStyle='#b4531c';g.fillStyle='#b4531c';g.lineWidth=3;g.beginPath();g.arc(0,0,110,0,7);g.stroke();
+ g.font='bold 22px sans-serif';g.textAlign='center';g.textBaseline='middle';const n=['N','NE','E','SE','S','SW','W','NW'];
+ n.forEach((s,i)=>{const a=i*Math.PI/4;g.beginPath();g.moveTo(Math.sin(a)*96,-Math.cos(a)*96);g.lineTo(Math.sin(a)*110,-Math.cos(a)*110);g.stroke();g.fillText(s,Math.sin(a)*80,-Math.cos(a)*80)});
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(r*2,r*2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));m.rotation.x=-Math.PI/2;m.position.set(x,.03,z);dyn.add(m)}
+const hue=i=>new THREE.Color().setHSL((i*.13)%1,.55,.55);
+const num=(o,k,d)=>{const v=parseFloat(o[k]);return isFinite(v)?v:d};
+
+/* ---------- STORE ---------- */
+function buildStore(){const s=S.store,W=Math.max(4,num(s,'w',10)),D=Math.max(4,num(s,'d',8));
+ box(W,.1,D,M(dark()?0x2c2a22:0xd8d0bc),0,-.05,0);
+ box(W,3,.1,M(0x999080,.35),0,1.5,-D/2);box(.1,3,D,M(0x999080,.35),-W/2,1.5,0);
+ const items=s.items.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split(',');return{n:p[0].trim(),q:Math.max(0,parseInt(p[1])||0)}});
+ const per=Math.max(1,Math.floor((W-.6)/1.3));let tot=0,low=0;
+ items.forEach((it,i)=>{const r=Math.floor(i/per),c=i%per,x=-W/2+.9+c*1.3,z=-D/2+.5+r*2.4;
+  if(z>D/2){return}tot+=it.q;if(it.q<5)low++;
+  for(let l=0;l<4;l++)box(1.2,.04,.5,M(0x6b5a45),x,.05+l*.62,z);
+  box(.05,2.2,.5,M(0x6b5a45),x-.6,1.1,z);box(.05,2.2,.5,M(0x6b5a45),x+.6,1.1,z);
+  const col=it.q<5?new THREE.Color(0xd23a2a):hue(i);
+  for(let k=0;k<Math.min(it.q,12);k++)box(.24,.3,.36,M(col),x-.42+(k%4)*.28,.22+Math.floor(k/4)*.62,z,dyn);
+  const L=lab(it.n+' ×'+it.q,.55,it.q<5?'#ff8b7a':'#fff');L.position.set(x,2.4,z)});
+ box(1,.9,.6,M(0x4a6fa5),W/2-1.2,.45,D/2-.8);lab('Counter',.5).position.set(W/2-1.2,1.3,D/2-.8);
+ line([[-W/2,.05,D/2],[W/2,.05,D/2],[W/2,.05,-D/2],[-W/2,.05,-D/2],[-W/2,.05,D/2]]);
+ lab(W+' m',.7).position.set(0,.2,D/2+.5);lab(D+' m',.7).position.set(W/2+.9,.2,0);
+ compass(-W/2-2,D/2+1.5,1.6);
+ $('info').textContent='Shop '+W+' × '+D+' m ('+(W*D).toFixed(1)+' m²)\nProducts: '+items.length+'  Units: '+tot+'\nLow stock (<5): '+low;
+ S.view=()=>{O.t.set(0,1,0);O.th=Math.PI/4;O.ph=1;O.d=Math.max(W,D)*1.15};
+ S.xrPos=()=>S.sc==1?[W/2-.4,0,-D/2+.4]:[0,0,-(D/2*S.sc+.8)];}
+
+/* ---------- BUILD ---------- */
+function rooms(bl,bw){const a=bl*.55,b=bl-a;return[['Living',-bl/2,-bw/2,a,bw*.6],['Kitchen',-bl/2,-bw/2+bw*.6,a,bw*.4],['Bedroom 1',-bl/2+a,-bw/2,b,bw*.4],['Bedroom 2',-bl/2+a,-bw/2+bw*.4,b,bw*.35],['Bath',-bl/2+a,-bw/2+bw*.75,b,bw*.25]]}
+function buildSite(){const b=S.build,L=Math.max(6,num(b,'L',20)),W=Math.max(6,num(b,'W',15)),sb=Math.max(0,num(b,'sb',3)),fh=Math.max(2,num(b,'fh',3));
+ let fl=b.type=='land'?0:Math.max(1,Math.round(num(b,'fl',1)));const bl=Math.max(4,L-2*sb),bw=Math.max(4,W-2*sb);
+ box(L,.1,W,M(dark()?0x3c4a2c:0x9db57d),0,-.05,0);
+ line([[-L/2,.06,-W/2],[L/2,.06,-W/2],[L/2,.06,W/2],[-L/2,.06,W/2],[-L/2,.06,-W/2]],null,0xd23a2a);
+ for(let x=-L/2+5;x<L/2;x+=5)line([[x,.04,-W/2],[x,.04,W/2]],null,dark()?0x55603f:0x86a063);
+ for(let z=-W/2+5;z<W/2;z+=5)line([[-L/2,.04,z],[L/2,.04,z]],null,dark()?0x55603f:0x86a063);
+ lab(L+' m',.9).position.set(0,.3,W/2+1);lab(W+' m',.9).position.set(L/2+1.6,.3,0);
+ compass(-L/2-4,-W/2,3);
+ const g=new THREE.Group();g.rotation.y=-(num(b,'face',180)-180)*Math.PI/180;dyn.add(g);
+ if(fl){for(let f=0;f<fl;f++){box(bl,fh-.1,bw,M(b.type=='apartment'?0xc8c1b4:0xe8dcc8,.4),0,f*fh+fh/2,0,g);
+   rooms(bl,bw).forEach(r=>{const m=new THREE.Mesh(new THREE.BoxGeometry(r[3],fh-.1,r[4]),M(0xffffff,.01));m.position.set(r[1]+r[3]/2,f*fh+fh/2,r[2]+r[4]/2);g.add(m);
+    const e=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0x6b5a45}));e.position.copy(m.position);g.add(e)});}
+  box(bl+.4,.3,bw+.4,M(0x8a4b2a),0,fl*fh+.15,0,g);
+  box(1.2,2.1,.2,M(0x5a3a1a),0,1.05,bw/2+.05,g);const t=lab('FRONT ▲ '+DIRS[BR.indexOf(((num(b,'face',180)%360)+360)%360)||0]||'',.8);t.position.set(0,fl*fh+1.2,bw/2+1);g.add(t);
+  line([[0,.1,bw/2+.3],[0,.1,bw/2+3]],g,0xd23a2a);}
+ const fa=num(b,'face',180);
+ $('info').textContent=(b.type=='land'?'Land':b.type=='apartment'?'Apartment':'House')+'\nPlot '+L+' × '+W+' m = '+(L*W).toFixed(1)+' m² ('+(L*W*10.764).toFixed(0)+' sq ft)\n'+
+  (fl?'Footprint '+bl.toFixed(1)+' × '+bw.toFixed(1)+' m = '+(bl*bw).toFixed(1)+' m²\nFloors '+fl+', height '+(fl*fh)+' m\nBuilt-up '+(bl*bw*fl).toFixed(1)+' m²\n':'')+'Front faces '+fa+'°';
+ S.view=()=>{O.t.set(0,fl*fh/3,0);O.th=Math.PI/4;O.ph=1;O.d=Math.max(L,W)*1.3};
+ S.xrPos=()=>[0,0,-(Math.max(L,W)/2*S.sc+.8)];
+ drawPlan(L,W,bl,bw,fl,fa);}
+function drawPlan(L,W,bl,bw,fl,fa){const c=$('plan'),x=c.getContext('2d'),st=getComputedStyle(document.body);x.clearRect(0,0,300,300);
+ const k=Math.min(240/L,220/W),ox=150,oy=155;x.fillStyle=st.color;x.strokeStyle=st.color;x.font='11px sans-serif';x.textAlign='center';
+ x.strokeStyle='#d23a2a';x.strokeRect(ox-L*k/2,oy-W*k/2,L*k,W*k);
+ x.strokeStyle='#b4531c';x.fillStyle='#b4531c';x.beginPath();x.moveTo(20,50);x.lineTo(20,20);x.stroke();x.fillText('N',20,14);
+ x.fillStyle=st.color;
+ const dim=(x1,y1,x2,y2,t)=>{x.strokeStyle='#b4531c';x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.fillText(t,(x1+x2)/2+(y1==y2?0:-16),(y1+y2)/2+(y1==y2?-4:0))};
+ dim(ox-L*k/2,oy+W*k/2+14,ox+L*k/2,oy+W*k/2+14,L+' m');dim(ox+L*k/2+12,oy-W*k/2,ox+L*k/2+12,oy+W*k/2,W+' m');
+ if(fl){x.save();x.translate(ox,oy);x.rotate(-(fa-180)*Math.PI/180);x.strokeStyle=st.color;
+  rooms(bl,bw).forEach(r=>{x.strokeRect(r[1]*k,r[2]*k,r[3]*k,r[4]*k);x.fillText(r[0],(r[1]+r[3]/2)*k,(r[2]+r[4]/2)*k);x.fillText(r[3].toFixed(1)+'×'+r[4].toFixed(1),(r[1]+r[3]/2)*k,(r[2]+r[4]/2)*k+11)});
+  x.fillStyle='#d23a2a';x.fillRect(-.6*k,bw/2*k-2,1.2*k,4);x.restore()}}
+
+/* ---------- LOCATE ---------- */
+function buildLoc(){const o=S.loc,la=num(o,'lat',0),lo=num(o,'lon',0),br=((num(o,'brg',0)%360)+360)%360,d=Math.max(0,num(o,'dist',0));
+ const p1=la*Math.PI/180,l1=lo*Math.PI/180,t=br*Math.PI/180,dd=d/6371000;
+ const p2=Math.asin(Math.sin(p1)*Math.cos(dd)+Math.cos(p1)*Math.sin(dd)*Math.cos(t)),l2=l1+Math.atan2(Math.sin(t)*Math.sin(dd)*Math.cos(p1),Math.cos(dd)-Math.sin(p1)*Math.sin(p2));
+ const r=12,k=d>r*.9?r*.9/d:1,px=Math.sin(t)*d*k,pz=-Math.cos(t)*d*k;
+ box(r*2.4,.1,r*2.4,M(dark()?0x2c2a22:0xd8d0bc),0,-.05,0);compass(0,0,r);
+ line([[0,.2,0],[px,.2,pz]],null,0xd23a2a);
+ const pin=new THREE.Mesh(new THREE.ConeGeometry(.5,1.6,16),M(0xd23a2a));pin.position.set(px,.9,pz);pin.rotation.x=Math.PI;dyn.add(pin);
+ box(.5,2,.5,M(0x4a6fa5),0,1,0);lab('Start',.6).position.set(0,2.5,0);lab(br.toFixed(1)+'° '+DIRS[Math.round(br/45)%8]+', '+d+' m',.8).position.set(px,2.6,pz);
+ const lat2=p2*180/Math.PI,lon2=((l2*180/Math.PI+540)%360)-180;
+ $('info').textContent='Start: '+la+', '+lo+'\nBearing: '+br.toFixed(1)+'° ('+DIRS[Math.round(br/45)%8]+')\nDistance: '+d+' m\nDestination:\n'+lat2.toFixed(6)+', '+lon2.toFixed(6)+(k<1?'\n(Scene drawing is shortened; values are exact.)':'');
+ S.view=()=>{O.t.set(0,0,0);O.th=0;O.ph=.9;O.d=r*2.6};S.xrPos=()=>[0,0,-(r*S.sc+.6)]}
+
+/* ---------- PANEL ---------- */
+const F=(o,k,l,t='number')=>'<label>'+l+'</label><input data-o="'+o+'" data-k="'+k+'" type="'+t+'" step="any" value="'+S[o][k]+'">';
+function panel(){const m=S.mode;let h='';
+ if(m=='store')h=F('store','w','Shop width (m)')+F('store','d','Shop depth (m)')+'<label>Products: name, quantity (one per line)</label><textarea data-o="store" data-k="items" rows="8">'+S.store.items+'</textarea>';
+ if(m=='build')h='<label>Type</label><select data-o="build" data-k="type">'+['house','apartment','land'].map(v=>'<option '+(S.build.type==v?'selected':'')+'>'+v+'</option>').join('')+'</select>'+F('build','L','Plot length, east–west (m)')+F('build','W','Plot width, north–south (m)')+F('build','sb','Setback from edge (m)')+F('build','fl','Floors')+F('build','fh','Floor height (m)')+
+  '<label>Front faces</label><select data-o="build" data-k="face">'+BR.map((a,i)=>'<option value="'+a+'" '+(S.build.face==a?'selected':'')+'>'+DIRS[i]+' ('+a+'°)</option>').join('')+'</select>'+F('build','face','Or exact degrees (0 = North, clockwise)');
+ if(m=='loc')h=F('loc','lat','Latitude (°)')+F('loc','lon','Longitude (°)')+F('loc','brg','Bearing (°, 0 = North, 90 = East)')+F('loc','dist','Distance (m)')+'<label>Quick direction</label><select id="qd"><option value="">Choose…</option>'+BR.map((a,i)=>'<option value="'+a+'">'+DIRS[i]+'</option>').join('')+'</select>';
+ h+='<p><button id="cv">Corner view</button> <label style="display:inline">AR/VR scale </label><select id="sc" style="width:auto">'+[1,.2,.05,.02,.01].map(v=>'<option value="'+v+'" '+(S.sc==v?'selected':'')+'>1:'+Math.round(1/v)+'</option>').join('')+'</select></p>';
+ $('panel').innerHTML=h;$('cv').onclick=()=>{S.view();};$('sc').onchange=e=>S.sc=+e.target.value;
+ if($('qd'))$('qd').onchange=e=>{if(e.target.value!==''){S.loc.brg=+e.target.value;panel();rebuild()}}}
+$('panel').addEventListener('input',e=>{const t=e.target;if(!t.dataset.o)return;S[t.dataset.o][t.dataset.k]=t.dataset.k=='items'||t.dataset.k=='type'?t.value:t.value;
+ if(t.dataset.k=='face'){S.build.face=parseFloat(t.value)||0;if(t.tagName=='SELECT')panel()}rebuild()});
+function rebuild(){while(dyn.children.length)dyn.remove(dyn.children[0]);$('plan').classList.toggle('hide',S.mode!='build');
+ ({store:buildStore,build:buildSite,loc:buildLoc})[S.mode]()}
+function mode(m){S.mode=m;['store','build','loc'].forEach(k=>$('m-'+k).classList.toggle('on',k==m));panel();rebuild();S.view()}
+['store','build','loc'].forEach(k=>$('m-'+k).onclick=()=>mode(k));
+
+/* ---------- XR ---------- */
+const msg=t=>$('msg').textContent=t||'';
+async function xrInit(){if(!navigator.xr){msg('WebXR not available in this browser. 3D view still works.');return}
+ for(const [id,ty] of [['vr','immersive-vr'],['ar','immersive-ar']]){try{const ok=await navigator.xr.isSessionSupported(ty);$(id).disabled=!ok;$(id).title=ok?'':'Not supported on this device'}catch(e){}}
+ if($('vr').disabled&&$('ar').disabled)msg('No VR/AR on this device. Use a headset browser (VR) or Android Chrome (AR).')}
+async function startXR(ty){try{const ar=ty=='immersive-ar';
+  const s=await navigator.xr.requestSession(ty,{optionalFeatures:['local-floor','bounded-floor']});
+  R.xr.setReferenceSpaceType('local-floor');await R.xr.setSession(s);
+  scene.background=ar?null:new THREE.Color(0x9fb4c8);R.setClearAlpha(ar?0:1);
+  const p=S.xrPos();world.scale.setScalar(S.sc);world.position.set(...p);
+  if(S.mode=='store'&&S.sc==1&&!ar)world.position.set(...p);
+  s.addEventListener('end',()=>{world.scale.setScalar(1);world.position.set(0,0,0);bg();R.setClearAlpha(1);msg('')});
+ }catch(e){msg('Could not start: '+(e.message||e))}}
+$('vr').onclick=()=>startXR('immersive-vr');$('ar').onclick=()=>startXR('immersive-ar');
+$('guide').onclick=()=>$('intro').classList.remove('hide');$('start').onclick=()=>$('intro').classList.add('hide');
+size();mode('store');xrInit();
+</script></body></html>
